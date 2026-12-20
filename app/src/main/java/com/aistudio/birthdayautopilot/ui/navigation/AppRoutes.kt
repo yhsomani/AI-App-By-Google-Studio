@@ -32,3 +32,11 @@ data class PersonFormRoute(
 data class OnboardingRoute(
     val isReplay: Boolean = false,
 )
+
+@Serializable
+data object ChatRoute
+
+@Serializable
+data class MusicStudioRoute(
+    val personId: String = "",
+)

@@ -18,6 +18,8 @@ import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Cake
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Forum
+import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.PersonAdd
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.WarningAmber
@@ -61,6 +63,8 @@ fun DashboardScreen(
     onOpenSettings: () -> Unit,
     onOpenStudio: (birthdayId: String, personId: String) -> Unit,
     onEditPerson: (personId: String) -> Unit,
+    onOpenChat: () -> Unit = {},
+    onOpenMusicStudio: () -> Unit = {},
 ) {
     val palette = MaterialTheme.appColors
     val todayLabel = remember {
@@ -321,6 +325,34 @@ fun DashboardScreen(
                         Icon(Icons.Outlined.CalendarMonth, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.size(6.dp))
                         Text("Calendar", maxLines = 1)
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    FilledTonalButton(
+                        onClick = onOpenChat,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("dashboard_ai_chat_button"),
+                    ) {
+                        Icon(Icons.Outlined.Forum, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.size(6.dp))
+                        Text("AI Chat", maxLines = 1)
+                    }
+                    FilledTonalButton(
+                        onClick = onOpenMusicStudio,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("dashboard_music_studio_button"),
+                    ) {
+                        Icon(Icons.Outlined.MusicNote, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.size(6.dp))
+                        Text("Song Studio", maxLines = 1)
                     }
                 }
                 Spacer(Modifier.height(8.dp))

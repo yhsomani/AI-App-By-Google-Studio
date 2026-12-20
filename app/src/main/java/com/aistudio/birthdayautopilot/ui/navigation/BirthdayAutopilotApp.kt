@@ -10,11 +10,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.PeopleOutline
 import androidx.compose.material.icons.outlined.PersonAdd
 import androidx.compose.material.icons.outlined.Today
 import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.People
 import androidx.compose.material.icons.rounded.Today
@@ -65,6 +67,8 @@ import androidx.navigation.toRoute
 import com.aistudio.birthdayautopilot.data.AccountDeleteResult
 import com.aistudio.birthdayautopilot.data.BirthdayRepository
 import com.aistudio.birthdayautopilot.data.FirebaseAiService
+import com.aistudio.birthdayautopilot.data.GeminiChatService
+import com.aistudio.birthdayautopilot.data.LyriaMusicService
 import com.aistudio.birthdayautopilot.data.PreferencesStore
 import com.aistudio.birthdayautopilot.data.attemptAutoSignIn
 import com.aistudio.birthdayautopilot.data.deleteFirebaseAuthUserAndSignOut
@@ -72,16 +76,20 @@ import com.aistudio.birthdayautopilot.data.signOutGoogle
 import com.aistudio.birthdayautopilot.reminders.ReminderAlarmScheduler
 import com.aistudio.birthdayautopilot.ui.screens.AuthScreen
 import com.aistudio.birthdayautopilot.ui.screens.CalendarScreen
+import com.aistudio.birthdayautopilot.ui.screens.ChatScreen
 import com.aistudio.birthdayautopilot.ui.screens.DashboardScreen
 import com.aistudio.birthdayautopilot.ui.screens.HistoryScreen
 import com.aistudio.birthdayautopilot.ui.screens.MessageStudioScreen
+import com.aistudio.birthdayautopilot.ui.screens.MusicStudioScreen
 import com.aistudio.birthdayautopilot.ui.screens.OnboardingScreen
 import com.aistudio.birthdayautopilot.ui.screens.PeopleScreen
 import com.aistudio.birthdayautopilot.ui.screens.PersonFormScreen
 import com.aistudio.birthdayautopilot.ui.screens.SettingsScreen
 import com.aistudio.birthdayautopilot.ui.theme.appColors
 import com.aistudio.birthdayautopilot.ui.viewmodel.BirthdayViewModel
+import com.aistudio.birthdayautopilot.ui.viewmodel.ChatViewModel
 import com.aistudio.birthdayautopilot.ui.viewmodel.MainUiState
+import com.aistudio.birthdayautopilot.ui.viewmodel.MusicStudioViewModel
 import com.aistudio.birthdayautopilot.ui.viewmodel.UiEvent
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
@@ -100,6 +108,7 @@ private val SHELL_TABS = listOf(
     ShellTab(DashboardRoute, "Today", Icons.Rounded.Today, Icons.Outlined.Today, "tab_today"),
     ShellTab(PeopleRoute, "People", Icons.Rounded.People, Icons.Outlined.PeopleOutline, "tab_people"),
     ShellTab(CalendarRoute, "Calendar", Icons.Rounded.CalendarMonth, Icons.Outlined.CalendarMonth, "tab_calendar"),
+    ShellTab(ChatRoute, "Chat", Icons.Rounded.Forum, Icons.Outlined.Forum, "tab_chat"),
     ShellTab(HistoryRoute, "Activity", Icons.Rounded.History, Icons.Outlined.History, "tab_activity"),
 )
 
@@ -172,6 +181,8 @@ fun BirthdayAutopilotApp(
             key(uid) {
                 val repository = remember(uid) { BirthdayRepository(context.applicationContext) }
                 val aiService = remember(uid) { FirebaseAiService() }
+                val musicService = remember(uid) { LyriaMusicService(context.applicationContext) }
+                val chatService = remember(uid) { GeminiChatService() }
                 val viewModel: BirthdayViewModel = viewModel(
                     key = uid,
                     factory = viewModelFactory {
@@ -184,13 +195,28 @@ fun BirthdayAutopilotApp(
                         }
                     },
                 )
+                val musicViewModel: MusicStudioViewModel = viewModel(
+                    key = "music_$uid",
+                    factory = viewModelFactory {
+                        initializer { MusicStudioViewModel(musicService) }
+                    },
+                )
+                val chatViewModel: ChatViewModel = viewModel(
+                    key = "chat_$uid",
+                    factory = viewModelFactory {
+                        initializer { ChatViewModel(chatService) }
+                    },
+                )
                 AuthenticatedShell(
                     viewModel = viewModel,
+                    musicViewModel = musicViewModel,
+                    chatViewModel = chatViewModel,
                     preferencesStore = preferencesStore,
                     followSystemTheme = followSystemTheme,
                     useDarkTheme = useDarkTheme,
                     onSignOut = {
                         viewModel.clearLocalReminders()
+                        musicService.clearCachedTracks()
                         signOutGoogle(credentialManager, scope) {
                             currentUser = null
                         }
@@ -200,6 +226,7 @@ fun BirthdayAutopilotApp(
                             onSuccess = {
                                 scope.launch {
                                     preferencesStore.clearAll()
+                                    musicService.clearCachedTracks()
                                     ReminderAlarmScheduler.clearCache(context.applicationContext)
                                     val authRes = deleteFirebaseAuthUserAndSignOut(credentialManager)
                                     if (authRes is AccountDeleteResult.Error) {
@@ -221,6 +248,8 @@ fun BirthdayAutopilotApp(
 @Composable
 private fun AuthenticatedShell(
     viewModel: BirthdayViewModel,
+    musicViewModel: MusicStudioViewModel,
+    chatViewModel: ChatViewModel,
     preferencesStore: PreferencesStore,
     followSystemTheme: Boolean,
     useDarkTheme: Boolean,
@@ -270,7 +299,7 @@ private fun AuthenticatedShell(
                 NavigationRail(containerColor = palette.surface) {
                     Spacer(Modifier.height(16.dp))
                     SHELL_TABS.forEach { tab ->
-                        val selected = dest?.hasRoute(tab.route::class) == true
+                        val selected = dest.hasRoute(tab.route::class)
                         NavigationRailItem(
                             selected = selected,
                             onClick = {
@@ -312,7 +341,7 @@ private fun AuthenticatedShell(
                     if (!useRail && isShellRoute) {
                         NavigationBar(containerColor = palette.surface) {
                             SHELL_TABS.forEach { tab ->
-                                val selected = dest?.hasRoute(tab.route::class) == true
+                                val selected = dest.hasRoute(tab.route::class)
                                 NavigationBarItem(
                                     selected = selected,
                                     onClick = {
@@ -399,6 +428,16 @@ private fun AuthenticatedShell(
                                     onEditPerson = { pId ->
                                         navController.navigate(PersonFormRoute(personId = pId))
                                     },
+                                    onOpenChat = {
+                                        navController.navigate(ChatRoute) {
+                                            popUpTo(DashboardRoute) { saveState = true }
+                                            launchSingleTop = true
+                                            restoreState = true
+                                        }
+                                    },
+                                    onOpenMusicStudio = {
+                                        navController.navigate(MusicStudioRoute())
+                                    },
                                 )
                             }
                             composable<PeopleRoute> {
@@ -472,6 +511,32 @@ private fun AuthenticatedShell(
                                     onShowMessage = { msg ->
                                         scope.launch { snackbarHostState.showSnackbar(msg) }
                                     },
+                                    onCreateSong = { pId ->
+                                        navController.navigate(MusicStudioRoute(personId = pId))
+                                    },
+                                )
+                            }
+                            composable<ChatRoute> {
+                                ChatScreen(
+                                    people = state.people,
+                                    userTimezone = state.settings.userTimezone ?: java.util.TimeZone.getDefault().id,
+                                    viewModel = chatViewModel,
+                                    onOpenMusicStudio = { pId ->
+                                        navController.navigate(MusicStudioRoute(personId = pId))
+                                    },
+                                    onCopiedMessage = {
+                                        scope.launch { snackbarHostState.showSnackbar("Copied to clipboard.") }
+                                    },
+                                )
+                            }
+                            composable<MusicStudioRoute> { entry ->
+                                val route = entry.toRoute<MusicStudioRoute>()
+                                MusicStudioScreen(
+                                    initialPersonId = route.personId,
+                                    people = state.people,
+                                    userTimezone = state.settings.userTimezone ?: java.util.TimeZone.getDefault().id,
+                                    viewModel = musicViewModel,
+                                    onBack = { navController.popBackStack() },
                                 )
                             }
                             composable<SettingsRoute> {

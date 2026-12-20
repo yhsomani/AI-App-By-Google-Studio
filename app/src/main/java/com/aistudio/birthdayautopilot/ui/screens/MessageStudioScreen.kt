@@ -28,6 +28,7 @@ import androidx.compose.material.icons.outlined.Compress
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Expand
+import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Sms
 import androidx.compose.material.icons.outlined.Translate
@@ -104,6 +105,7 @@ fun MessageStudioScreen(
     onBack: () -> Unit,
     onOpenHistory: () -> Unit,
     onShowMessage: (String) -> Unit,
+    onCreateSong: (personId: String) -> Unit = {},
 ) {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
@@ -288,9 +290,8 @@ fun MessageStudioScreen(
                     DeliveryChannel.INSTAGRAM -> "com.instagram.android"
                     DeliveryChannel.SNAPCHAT -> "com.snapchat.android"
                     DeliveryChannel.LINKEDIN -> "com.linkedin.android"
-                    else -> null
                 }
-                val launch = pkg?.let { context.packageManager.getLaunchIntentForPackage(it) }
+                val launch = context.packageManager.getLaunchIntentForPackage(pkg)
                 val started = if (launch != null) {
                     tryStartIntent(context, launch)
                 } else {
@@ -599,6 +600,18 @@ fun MessageStudioScreen(
                             Text("Stop")
                         }
                     }
+                }
+
+                OutlinedButton(
+                    onClick = { onCreateSong(person.id) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("studio_create_song_button"),
+                ) {
+                    Icon(Icons.Outlined.MusicNote, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.size(8.dp))
+                    Text("Compose birthday song with Lyria")
                 }
 
                 // Primary delivery action
