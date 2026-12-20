@@ -1,0 +1,314 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidTone(t) {
+      return t in ['warm', 'funny', 'emotional', 'casual', 'professional'];
+    }
+
+    function isValidChannel(c) {
+      return c in ['whatsapp', 'sms', 'instagram', 'snapchat', 'linkedin', 'clipboard', 'share'];
+    }
+
+    function isValidRelationship(r) {
+      return r in ['family', 'friend', 'colleague', 'partner', 'mentor', 'other'];
+    }
+
+    function isValidCloseness(c) {
+      return c in ['close', 'casual', 'distant'];
+    }
+
+    function isValidLength(l) {
+      return l in ['short', 'standard', 'expanded'];
+    }
+
+    function isValidBirthdayStatus(s) {
+      return s in [
+        'created',
+        'upcoming',
+        'reminderDue',
+        'messageNotPrepared',
+        'messageDrafted',
+        'messageReviewed',
+        'readyForDelivery',
+        'handedOff',
+        'completed',
+        'failed'
+      ];
+    }
+
+    function isValidDraftStatus(s) {
+      return s in ['draft', 'ready', 'approvedForAutoSms', 'confirmedSent'];
+    }
+
+    function isValidDeliveryOutcome(o) {
+      return o in ['launched', 'copied', 'launchFailed', 'notSent', 'confirmed'];
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.remindersEnabled is bool &&
+        data.approachingEnabled is bool &&
+        data.prepareEnabled is bool &&
+        data.readyEnabled is bool &&
+        data.birthdayEnabled is bool &&
+        data.reminderHour is int && data.reminderHour >= 0 && data.reminderHour <= 23 &&
+        data.reminderMinute is int && data.reminderMinute >= 0 && data.reminderMinute <= 59 &&
+        data.quietHoursEnabled is bool &&
+        data.quietStartMinutes is int && data.quietStartMinutes >= 0 && data.quietStartMinutes <= 1439 &&
+        data.quietEndMinutes is int && data.quietEndMinutes >= 0 && data.quietEndMinutes <= 1439 &&
+        data.deferToQuietEnd is bool &&
+        (!('userTimezone' in data) || (data.userTimezone is string && data.userTimezone.size() <= 64)) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidPerson(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.birthdayMonth is int && data.birthdayMonth >= 1 && data.birthdayMonth <= 12 &&
+        data.birthdayDay is int && data.birthdayDay >= 1 && data.birthdayDay <= 31 &&
+        (!('birthYear' in data) || (data.birthYear is int && data.birthYear >= 1900 && data.birthYear <= 2199)) &&
+        (!('leapDayResolution' in data) || (data.leapDayResolution in ['feb28', 'mar1'])) &&
+        (!('phoneNumber' in data) || (data.phoneNumber is string && data.phoneNumber.size() <= 20)) &&
+        (!('email' in data) || (data.email is string && data.email.size() <= 254)) &&
+        isValidRelationship(data.relationship) &&
+        isValidCloseness(data.relationshipCloseness) &&
+        data.preferredLanguage is string && data.preferredLanguage.size() >= 1 && data.preferredLanguage.size() <= 10 &&
+        isValidTone(data.preferredTone) &&
+        data.importantFacts is list && data.importantFacts.size() <= 20 &&
+        (data.importantFacts.size() == 0 || (data.importantFacts[0] is string && data.importantFacts[0].size() <= 200)) &&
+        data.notes is string && data.notes.size() <= 2000 &&
+        isValidChannel(data.preferredDeliveryChannel) &&
+        (!('timezone' in data) || (data.timezone is string && data.timezone.size() <= 64)) &&
+        data.autoPrepare is bool &&
+        data.autoSendPolicy in ['manualOnly', 'automaticSmsApproved'] &&
+        data.version is int && data.version >= 1 &&
+        (!('deletedAtMillis' in data) || (data.deletedAtMillis is int && data.deletedAtMillis >= 0)) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidBirthday(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        isValidId(data.personId) &&
+        data.cycleYear is int && data.cycleYear >= 2000 && data.cycleYear <= 2200 &&
+        data.date is string && data.date.size() == 10 && data.date.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        isValidBirthdayStatus(data.status) &&
+        (!('draftId' in data) || isValidId(data.draftId)) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidDraft(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        isValidId(data.birthdayId) &&
+        isValidId(data.personId) &&
+        data.body is string && data.body.size() <= 5000 &&
+        isValidTone(data.tone) &&
+        isValidLength(data.length) &&
+        isValidDraftStatus(data.status) &&
+        data.providerType in ['manual', 'firebase_ai_logic'] &&
+        data.variationIndex is int && data.variationIndex >= 0 && data.variationIndex <= 1000 &&
+        data.revision is int && data.revision >= 1 &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidDeliveryHandoff(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        isValidId(data.birthdayId) &&
+        isValidId(data.draftId) &&
+        data.draftRevision is int && data.draftRevision >= 1 &&
+        data.bodyHash is string && data.bodyHash.size() == 64 && data.bodyHash.matches('^[a-fA-F0-9]{64}$') &&
+        isValidChannel(data.channel) &&
+        isValidDeliveryOutcome(data.outcome) &&
+        data.atMillis is int && data.atMillis >= 0 &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) && isValidId(userId) &&
+        incoming().keys().hasAll([
+          'userId', 'remindersEnabled', 'approachingEnabled', 'prepareEnabled',
+          'readyEnabled', 'birthdayEnabled', 'reminderHour', 'reminderMinute',
+          'quietHoursEnabled', 'quietStartMinutes', 'quietEndMinutes',
+          'deferToQuietEnd', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'userId', 'remindersEnabled', 'approachingEnabled', 'prepareEnabled',
+          'readyEnabled', 'birthdayEnabled', 'reminderHour', 'reminderMinute',
+          'quietHoursEnabled', 'quietStartMinutes', 'quietEndMinutes',
+          'deferToQuietEnd', 'userTimezone', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidUserProfile(incoming(), userId);
+
+      allow update: if isOwner(userId) && isValidId(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'remindersEnabled', 'approachingEnabled', 'prepareEnabled',
+          'readyEnabled', 'birthdayEnabled', 'reminderHour', 'reminderMinute',
+          'quietHoursEnabled', 'quietStartMinutes', 'quietEndMinutes',
+          'deferToQuietEnd', 'userTimezone', 'updatedAt'
+        ]);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      match /people/{personId} {
+        allow get: if isOwner(userId) && isValidId(personId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) && isValidId(personId) &&
+          incoming().keys().hasAll([
+            'userId', 'name', 'birthdayMonth', 'birthdayDay', 'relationship',
+            'relationshipCloseness', 'preferredLanguage', 'preferredTone',
+            'importantFacts', 'notes', 'preferredDeliveryChannel', 'autoPrepare',
+            'autoSendPolicy', 'version', 'createdAt', 'updatedAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'userId', 'name', 'birthdayMonth', 'birthdayDay', 'birthYear',
+            'leapDayResolution', 'phoneNumber', 'email', 'relationship',
+            'relationshipCloseness', 'preferredLanguage', 'preferredTone',
+            'importantFacts', 'notes', 'preferredDeliveryChannel', 'timezone',
+            'autoPrepare', 'autoSendPolicy', 'version', 'deletedAtMillis',
+            'createdAt', 'updatedAt'
+          ]) &&
+          isValidPerson(incoming(), userId);
+
+        allow update: if isOwner(userId) && isValidId(personId) &&
+          isValidPerson(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'birthdayMonth', 'birthdayDay', 'birthYear',
+            'leapDayResolution', 'phoneNumber', 'email', 'relationship',
+            'relationshipCloseness', 'preferredLanguage', 'preferredTone',
+            'importantFacts', 'notes', 'preferredDeliveryChannel', 'timezone',
+            'autoPrepare', 'autoSendPolicy', 'version', 'deletedAtMillis',
+            'updatedAt'
+          ]);
+
+        allow delete: if isOwner(userId) && isValidId(personId);
+      }
+
+      match /birthdays/{birthdayId} {
+        allow get: if isOwner(userId) && isValidId(birthdayId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) && isValidId(birthdayId) &&
+          incoming().keys().hasAll([
+            'userId', 'personId', 'cycleYear', 'date', 'status', 'createdAt', 'updatedAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'userId', 'personId', 'cycleYear', 'date', 'status', 'draftId', 'createdAt', 'updatedAt'
+          ]) &&
+          isValidBirthday(incoming(), userId);
+
+        allow update: if isOwner(userId) && isValidId(birthdayId) &&
+          isValidBirthday(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().personId == existing().personId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'cycleYear', 'date', 'status', 'draftId', 'updatedAt'
+          ]);
+
+        allow delete: if isOwner(userId) && isValidId(birthdayId);
+      }
+
+      match /drafts/{draftId} {
+        allow get: if isOwner(userId) && isValidId(draftId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) && isValidId(draftId) &&
+          incoming().keys().hasAll([
+            'userId', 'birthdayId', 'personId', 'body', 'tone', 'length',
+            'status', 'providerType', 'variationIndex', 'revision', 'createdAt', 'updatedAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'userId', 'birthdayId', 'personId', 'body', 'tone', 'length',
+            'status', 'providerType', 'variationIndex', 'revision', 'createdAt', 'updatedAt'
+          ]) &&
+          isValidDraft(incoming(), userId);
+
+        allow update: if isOwner(userId) && isValidId(draftId) &&
+          isValidDraft(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().birthdayId == existing().birthdayId &&
+          incoming().personId == existing().personId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'body', 'tone', 'length', 'status', 'providerType',
+            'variationIndex', 'revision', 'updatedAt'
+          ]);
+
+        allow delete: if isOwner(userId) && isValidId(draftId);
+      }
+
+      match /delivery_handoffs/{handoffId} {
+        allow get: if isOwner(userId) && isValidId(handoffId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) && isValidId(handoffId) &&
+          incoming().keys().hasAll([
+            'userId', 'birthdayId', 'draftId', 'draftRevision', 'bodyHash',
+            'channel', 'outcome', 'atMillis', 'createdAt', 'updatedAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'userId', 'birthdayId', 'draftId', 'draftRevision', 'bodyHash',
+            'channel', 'outcome', 'atMillis', 'createdAt', 'updatedAt'
+          ]) &&
+          isValidDeliveryHandoff(incoming(), userId);
+
+        // Delivery audit records are immutable once confirmed or recorded; allow status update only for outcome & updatedAt if not already confirmed
+        allow update: if isOwner(userId) && isValidId(handoffId) &&
+          isValidDeliveryHandoff(incoming(), userId) &&
+          existing().outcome != 'confirmed' &&
+          incoming().userId == existing().userId &&
+          incoming().birthdayId == existing().birthdayId &&
+          incoming().draftId == existing().draftId &&
+          incoming().draftRevision == existing().draftRevision &&
+          incoming().bodyHash == existing().bodyHash &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['outcome', 'atMillis', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(handoffId);
+      }
+    }
+  }
+}

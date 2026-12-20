@@ -1,0 +1,165 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user settings and reminder preferences synced to Firestore.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "remindersEnabled": { "type": "boolean", "description": "Whether birthday reminders are enabled." },
+        "approachingEnabled": { "type": "boolean", "description": "7-day reminder enabled." },
+        "prepareEnabled": { "type": "boolean", "description": "2-day reminder enabled." },
+        "readyEnabled": { "type": "boolean", "description": "1-day reminder enabled." },
+        "birthdayEnabled": { "type": "boolean", "description": "Same-day reminder enabled." },
+        "reminderHour": { "type": "integer", "description": "Hour of day (0-23) for reminders." },
+        "reminderMinute": { "type": "integer", "description": "Minute of hour (0-59) for reminders." },
+        "quietHoursEnabled": { "type": "boolean", "description": "Whether quiet hours suppression is enabled." },
+        "quietStartMinutes": { "type": "integer", "description": "Quiet hours start in minutes from midnight (0-1439)." },
+        "quietEndMinutes": { "type": "integer", "description": "Quiet hours end in minutes from midnight (0-1439)." },
+        "deferToQuietEnd": { "type": "boolean", "description": "Whether reminders in quiet hours defer to the end of quiet hours." },
+        "userTimezone": { "type": "string", "description": "Optional IANA timezone ID." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": [
+        "userId",
+        "remindersEnabled",
+        "approachingEnabled",
+        "prepareEnabled",
+        "readyEnabled",
+        "birthdayEnabled",
+        "reminderHour",
+        "reminderMinute",
+        "quietHoursEnabled",
+        "quietStartMinutes",
+        "quietEndMinutes",
+        "deferToQuietEnd",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Person": {
+      "title": "Person",
+      "description": "Tracked person with birthday, relationship metadata, delivery preference, and user-provided facts.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "name": { "type": "string", "description": "Recipient full or display name (1-120 chars)." },
+        "birthdayMonth": { "type": "integer", "description": "Birthday month (1-12)." },
+        "birthdayDay": { "type": "integer", "description": "Birthday day (1-31)." },
+        "birthYear": { "type": "integer", "description": "Optional birth year (1900-2199)." },
+        "leapDayResolution": { "type": "string", "enum": ["feb28", "mar1"], "description": "Non-leap-year resolution for Feb 29 birthdays." },
+        "phoneNumber": { "type": "string", "description": "Optional phone number for WhatsApp/SMS handoff." },
+        "email": { "type": "string", "description": "Optional email address." },
+        "relationship": { "type": "string", "enum": ["family", "friend", "colleague", "partner", "mentor", "other"], "description": "Relationship category." },
+        "relationshipCloseness": { "type": "string", "enum": ["close", "casual", "distant"], "description": "Relationship closeness." },
+        "preferredLanguage": { "type": "string", "description": "BCP-47 language code (default en)." },
+        "preferredTone": { "type": "string", "enum": ["warm", "funny", "emotional", "casual", "professional"], "description": "Default greeting tone." },
+        "importantFacts": { "type": "array", "description": "Bounded list (max 20) of user-verified personal facts for AI personalization." },
+        "notes": { "type": "string", "description": "Optional personal notes (max 2000 chars)." },
+        "preferredDeliveryChannel": { "type": "string", "enum": ["whatsapp", "sms", "instagram", "snapchat", "linkedin", "clipboard", "share"], "description": "Preferred message delivery channel." },
+        "timezone": { "type": "string", "description": "Optional recipient IANA timezone ID." },
+        "autoPrepare": { "type": "boolean", "description": "Reserved background draft flag (defaults false)." },
+        "autoSendPolicy": { "type": "string", "enum": ["manualOnly", "automaticSmsApproved"], "description": "Delivery approval policy." },
+        "version": { "type": "integer", "description": "Monotonic optimistic concurrency counter." },
+        "deletedAtMillis": { "type": "integer", "description": "Optional soft-delete epoch millis for Undo." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": [
+        "userId",
+        "name",
+        "birthdayMonth",
+        "birthdayDay",
+        "relationship",
+        "relationshipCloseness",
+        "preferredLanguage",
+        "preferredTone",
+        "importantFacts",
+        "notes",
+        "preferredDeliveryChannel",
+        "autoPrepare",
+        "autoSendPolicy",
+        "version",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Birthday": {
+      "title": "Birthday",
+      "description": "Yearly birthday occurrence lifecycle record for a tracked person.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "personId": { "type": "string", "description": "Parent person document ID." },
+        "cycleYear": { "type": "integer", "description": "Calendar year of occurrence." },
+        "date": { "type": "string", "description": "Resolved ISO calendar date yyyy-MM-dd." },
+        "status": { "type": "string", "enum": ["created", "upcoming", "reminderDue", "messageNotPrepared", "messageDrafted", "messageReviewed", "readyForDelivery", "handedOff", "completed", "failed"], "description": "Lifecycle status." },
+        "draftId": { "type": "string", "description": "Optional linked MessageDraft ID." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "personId", "cycleYear", "date", "status", "createdAt", "updatedAt"]
+    },
+    "MessageDraft": {
+      "title": "MessageDraft",
+      "description": "Editable birthday message draft with optimistic revision tracking.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "birthdayId": { "type": "string", "description": "Associated birthday occurrence ID." },
+        "personId": { "type": "string", "description": "Associated person ID." },
+        "body": { "type": "string", "description": "Draft greeting body text (max 5000 chars)." },
+        "tone": { "type": "string", "enum": ["warm", "funny", "emotional", "casual", "professional"], "description": "Draft tone." },
+        "length": { "type": "string", "enum": ["short", "standard", "expanded"], "description": "Draft length." },
+        "status": { "type": "string", "enum": ["draft", "ready", "approvedForAutoSms", "confirmedSent"], "description": "Draft status." },
+        "providerType": { "type": "string", "enum": ["manual", "firebase_ai_logic"], "description": "Origin of the current draft." },
+        "variationIndex": { "type": "integer", "description": "Variation index for generated alternatives." },
+        "revision": { "type": "integer", "description": "Monotonic revision counter used for delivery confirmation binding." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "birthdayId", "personId", "body", "tone", "length", "status", "providerType", "variationIndex", "revision", "createdAt", "updatedAt"]
+    },
+    "DeliveryHandoff": {
+      "title": "DeliveryHandoff",
+      "description": "Audit trail of delivery handoffs and explicit send confirmations bound to draft hash and revision.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "birthdayId": { "type": "string", "description": "Associated birthday occurrence ID." },
+        "draftId": { "type": "string", "description": "Draft document ID handed off." },
+        "draftRevision": { "type": "integer", "description": "Draft revision at handoff time." },
+        "bodyHash": { "type": "string", "description": "SHA-256 hex digest of trimmed message body." },
+        "channel": { "type": "string", "enum": ["whatsapp", "sms", "instagram", "snapchat", "linkedin", "clipboard", "share"], "description": "Delivery channel." },
+        "outcome": { "type": "string", "enum": ["launched", "copied", "launchFailed", "notSent", "confirmed"], "description": "Recorded handoff outcome." },
+        "atMillis": { "type": "integer", "description": "Client epoch millis of the handoff event." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "birthdayId", "draftId", "draftRevision", "bodyHash", "channel", "outcome", "atMillis", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-scoped user settings and reminder configuration."
+    },
+    "/users/{userId}/people/{personId}": {
+      "schema": { "$ref": "#/entities/Person" },
+      "description": "Owner-scoped tracked people."
+    },
+    "/users/{userId}/birthdays/{birthdayId}": {
+      "schema": { "$ref": "#/entities/Birthday" },
+      "description": "Owner-scoped birthday occurrences."
+    },
+    "/users/{userId}/drafts/{draftId}": {
+      "schema": { "$ref": "#/entities/MessageDraft" },
+      "description": "Owner-scoped message drafts."
+    },
+    "/users/{userId}/delivery_handoffs/{handoffId}": {
+      "schema": { "$ref": "#/entities/DeliveryHandoff" },
+      "description": "Owner-scoped delivery handoff history."
+    }
+  }
+}
