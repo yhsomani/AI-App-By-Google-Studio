@@ -1,0 +1,6 @@
+{
+  "name": "Birthday Autopilot",
+  "description": "Track birthdays, receive timely reminders, draft personalized messages with AI, and hand off via WhatsApp, SMS, or share sheet with explicit send confirmation.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
