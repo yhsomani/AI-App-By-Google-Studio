@@ -62,7 +62,9 @@ fun CalendarScreen(
     onOpenStudio: (birthdayId: String, personId: String) -> Unit,
 ) {
     val palette = MaterialTheme.appColors
-    val today = remember { LocalDate.now() }
+    val today = remember(state.settings.userTimezone) {
+        BirthdayEngine.todayFor(null, state.settings.userTimezone)
+    }
     var currentMonth by remember { mutableStateOf(YearMonth.from(today)) }
     var selectedDate by remember { mutableStateOf<LocalDate?>(null) }
 

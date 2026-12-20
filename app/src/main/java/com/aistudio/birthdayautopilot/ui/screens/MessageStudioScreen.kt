@@ -32,7 +32,7 @@ import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Sms
 import androidx.compose.material.icons.outlined.Translate
-import androidx.compose.material.icons.rounded.Chat
+import androidx.compose.material.icons.automirrored.rounded.Chat
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
@@ -651,7 +651,7 @@ fun MessageStudioScreen(
                         ),
                         modifier = Modifier.fillMaxWidth().height(50.dp).testTag("studio_send_whatsapp_button"),
                     ) {
-                        Icon(Icons.Rounded.Chat, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(Icons.AutoMirrored.Rounded.Chat, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.size(8.dp))
                         Text("Send on WhatsApp")
                     }

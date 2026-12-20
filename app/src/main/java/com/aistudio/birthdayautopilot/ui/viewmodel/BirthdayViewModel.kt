@@ -513,15 +513,16 @@ class BirthdayViewModel(
     ) {
         viewModelScope.launch {
             val currentHash = WhatsAppHandoffBuilder.bodyHashSha256(draft.body)
-            val matchesHandoff = handoff != null &&
-                handoff.draftId == draft.id.ifBlank { birthdayId } &&
-                handoff.draftRevision == draft.revision &&
-                handoff.bodyHash == currentHash &&
-                handoff.outcome != DeliveryOutcome.CONFIRMED
+            val matchingHandoff = handoff?.takeIf {
+                it.draftId == draft.id.ifBlank { birthdayId } &&
+                    it.draftRevision == draft.revision &&
+                    it.bodyHash == currentHash &&
+                    it.outcome != DeliveryOutcome.CONFIRMED
+            }
 
             val targetOutcome = if (sent) DeliveryOutcome.CONFIRMED else DeliveryOutcome.NOT_SENT
-            val handoffRes = if (matchesHandoff && handoff != null) {
-                repository.updateHandoffOutcome(handoff.id, targetOutcome)
+            val handoffRes = if (matchingHandoff != null) {
+                repository.updateHandoffOutcome(matchingHandoff.id, targetOutcome)
             } else {
                 repository.recordDeliveryHandoff(
                     birthdayId = birthdayId,

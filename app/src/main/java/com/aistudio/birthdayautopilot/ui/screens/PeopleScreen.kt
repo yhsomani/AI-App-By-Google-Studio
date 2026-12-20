@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Contacts
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Download
@@ -63,6 +64,7 @@ import com.aistudio.birthdayautopilot.domain.BirthdayEngine
 import com.aistudio.birthdayautopilot.domain.CsvImportCandidate
 import com.aistudio.birthdayautopilot.domain.LeapDayResolution
 import com.aistudio.birthdayautopilot.domain.Person
+import com.aistudio.birthdayautopilot.domain.PersonSearchFilter
 import com.aistudio.birthdayautopilot.domain.RelationshipCategory
 import com.aistudio.birthdayautopilot.domain.relationshipCardLabel
 import com.aistudio.birthdayautopilot.ui.components.AppCard
@@ -73,7 +75,9 @@ import com.aistudio.birthdayautopilot.ui.components.StatusPill
 import com.aistudio.birthdayautopilot.ui.theme.AppTone
 import com.aistudio.birthdayautopilot.ui.theme.appColors
 import com.aistudio.birthdayautopilot.ui.viewmodel.MainUiState
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.Month
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
@@ -132,31 +136,38 @@ fun PeopleScreen(
         ActivityResultContracts.OpenDocument(),
     ) { uri ->
         if (uri != null) {
-            val raw = try {
-                context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: ""
-            } catch (e: Exception) {
-                ""
+            scope.launch {
+                val readResult = withContext(Dispatchers.IO) {
+                    runCatching {
+                        context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                            ?: error("Could not open the selected file.")
+                    }
+                }
+                readResult.onSuccess { raw ->
+                    val (found, error) = onParseCsv(raw)
+                    importTitle = "Review CSV import"
+                    importCandidates = found
+                    importError = error
+                    selectedImportRows.clear()
+                    found.forEach { selectedImportRows[it.rowNumber] = !it.isDuplicate }
+                }.onFailure { err ->
+                    importTitle = "CSV import failed"
+                    importCandidates = emptyList()
+                    importError = err.localizedMessage ?: "Could not read the selected CSV file."
+                    selectedImportRows.clear()
+                }
             }
-            val (found, error) = onParseCsv(raw)
-            importTitle = "Review CSV import"
-            importCandidates = found
-            importError = error
-            selectedImportRows.clear()
-            found.forEach { selectedImportRows[it.rowNumber] = !it.isDuplicate }
         }
     }
 
     val filtered = remember(state.people, searchQuery, selectedRelationship, selectedMonth) {
-        val q = searchQuery.trim().lowercase()
-        state.people.filter { person ->
-            val matchQuery = q.isEmpty() ||
-                person.name.lowercase().contains(q) ||
-                person.relationship.displayName.lowercase().contains(q) ||
-                person.importantFacts.any { it.lowercase().contains(q) }
-            val matchRel = selectedRelationship == null || person.relationship == selectedRelationship
-            val matchMonth = selectedMonth == null || person.birthdayMonth == selectedMonth
-            matchQuery && matchRel && matchMonth
-        }
+        PersonSearchFilter.filterPeople(
+            people = state.people,
+            rawQuery = searchQuery,
+            relationship = selectedRelationship,
+            month = selectedMonth,
+            includeSecondaryFields = true,
+        )
     }
 
     Column(
@@ -226,8 +237,20 @@ fun PeopleScreen(
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
-                placeholder = { Text("Search name, relationship, or fact") },
+                placeholder = { Text("Search name, phone, relationship, or fact") },
                 leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+                trailingIcon = if (searchQuery.isNotEmpty()) {
+                    {
+                        IconButton(
+                            onClick = { searchQuery = "" },
+                            modifier = Modifier.testTag("people_search_clear_button"),
+                        ) {
+                            Icon(Icons.Outlined.Close, contentDescription = "Clear search")
+                        }
+                    }
+                } else {
+                    null
+                },
                 singleLine = true,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -303,8 +326,16 @@ fun PeopleScreen(
                     } else {
                         "Try adjusting your search or filter chips."
                     },
-                    actionLabel = if (state.people.isEmpty()) "Add person" else null,
-                    onAction = if (state.people.isEmpty()) onAddPerson else null,
+                    actionLabel = when {
+                        state.people.isEmpty() -> "Add person"
+                        searchQuery.isNotBlank() -> "Clear search"
+                        else -> null
+                    },
+                    onAction = when {
+                        state.people.isEmpty() -> onAddPerson
+                        searchQuery.isNotBlank() -> ({ searchQuery = "" })
+                        else -> null
+                    },
                 )
             }
         } else {
@@ -343,6 +374,15 @@ fun PeopleScreen(
                                     style = MaterialTheme.typography.bodySmall,
                                     color = palette.textSecondary,
                                 )
+                                if (searchQuery.isNotBlank() && PersonSearchFilter.matchesPhone(person.phoneNumber, searchQuery)) {
+                                    Text(
+                                        text = person.phoneNumber.orEmpty(),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = palette.primary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
                             }
                             if (!person.hasResolvableBirthday) {
                                 StatusPill(label = "Fix", tone = AppTone.WARNING)

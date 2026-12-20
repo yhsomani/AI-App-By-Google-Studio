@@ -32,52 +32,56 @@ object DeviceContactsReader {
         )
 
         val candidates = mutableListOf<CsvImportCandidate>()
-        cr.query(ContactsContract.Data.CONTENT_URI, projection, selection, args, null)?.use { cursor ->
-            val idIdx = cursor.getColumnIndexOrThrow(ContactsContract.Data.CONTACT_ID)
-            val nameIdx = cursor.getColumnIndexOrThrow(ContactsContract.Data.DISPLAY_NAME)
-            val dateIdx = cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Event.START_DATE)
-            var row = 1
-            while (cursor.moveToNext()) {
-                val contactId = cursor.getString(idIdx) ?: continue
-                val name = cursor.getString(nameIdx)?.trim()?.take(120) ?: continue
-                val rawDate = cursor.getString(dateIdx)?.trim() ?: continue
-                val parsed = parseAndroidBirthday(rawDate) ?: continue
-                val (month, day, year) = parsed
-                if (month !in 1..12 || day !in 1..BirthdayEngine.daysInMonth(month, 2024)) continue
+        try {
+            cr.query(ContactsContract.Data.CONTENT_URI, projection, selection, args, null)?.use { cursor ->
+                val idIdx = cursor.getColumnIndexOrThrow(ContactsContract.Data.CONTACT_ID)
+                val nameIdx = cursor.getColumnIndexOrThrow(ContactsContract.Data.DISPLAY_NAME)
+                val dateIdx = cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Event.START_DATE)
+                var row = 1
+                while (cursor.moveToNext()) {
+                    val contactId = cursor.getString(idIdx) ?: continue
+                    val name = cursor.getString(nameIdx)?.trim()?.take(120) ?: continue
+                    val rawDate = cursor.getString(dateIdx)?.trim() ?: continue
+                    val parsed = parseAndroidBirthday(rawDate) ?: continue
+                    val (month, day, year) = parsed
+                    if (month !in 1..12 || day !in 1..BirthdayEngine.daysInMonth(month, 2024)) continue
 
-                val phone = queryPrimaryPhone(context, contactId)
-                val email = queryPrimaryEmail(context, contactId)
-                val normPhone = WhatsAppHandoffBuilder.sanitizePhoneNumber(phone)
-                val normName = name.lowercase()
-                val dupReason = when {
-                    normPhone != null && normPhone in seenPhones -> "Matches existing phone"
-                    normName in seenNames -> "Matches existing name"
-                    else -> null
-                }
-                seenNames.add(normName)
-                if (normPhone != null) seenPhones.add(normPhone)
+                    val phone = queryPrimaryPhone(context, contactId)
+                    val email = queryPrimaryEmail(context, contactId)
+                    val normPhone = WhatsAppHandoffBuilder.sanitizePhoneNumber(phone)
+                    val normName = name.lowercase()
+                    val dupReason = when {
+                        normPhone != null && normPhone in seenPhones -> "Matches existing phone"
+                        normName in seenNames -> "Matches existing name"
+                        else -> null
+                    }
+                    seenNames.add(normName)
+                    if (normPhone != null) seenPhones.add(normPhone)
 
-                candidates.add(
-                    CsvImportCandidate(
-                        rowNumber = row++,
-                        person = Person(
-                            name = name,
-                            birthdayMonth = month,
-                            birthdayDay = day,
-                            birthYear = year?.takeIf { it in 1900..2199 },
-                            phoneNumber = phone?.take(20),
-                            email = email?.take(254),
+                    candidates.add(
+                        CsvImportCandidate(
+                            rowNumber = row++,
+                            person = Person(
+                                name = name,
+                                birthdayMonth = month,
+                                birthdayDay = day,
+                                birthYear = year?.takeIf { it in 1900..2199 },
+                                phoneNumber = phone?.take(20),
+                                email = email?.take(254),
+                            ),
+                            duplicateReason = dupReason,
+                            needsLeapDayRepair = month == 2 && day == 29,
                         ),
-                        duplicateReason = dupReason,
-                        needsLeapDayRepair = month == 2 && day == 29,
-                    ),
-                )
+                    )
+                }
             }
+        } catch (_: SecurityException) {
+            return@withContext emptyList()
         }
         candidates.sortedBy { it.person.name.lowercase() }
     }
 
-    private fun queryPrimaryPhone(context: Context, contactId: String): String? {
+    private fun queryPrimaryPhone(context: Context, contactId: String): String? = try {
         context.contentResolver.query(
             ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
             arrayOf(ContactsContract.CommonDataKinds.Phone.NUMBER),
@@ -85,14 +89,13 @@ object DeviceContactsReader {
             arrayOf(contactId),
             null,
         )?.use { c ->
-            if (c.moveToFirst()) {
-                return c.getString(0)?.trim()?.ifBlank { null }
-            }
+            if (c.moveToFirst()) c.getString(0)?.trim()?.ifBlank { null } else null
         }
-        return null
+    } catch (_: SecurityException) {
+        null
     }
 
-    private fun queryPrimaryEmail(context: Context, contactId: String): String? {
+    private fun queryPrimaryEmail(context: Context, contactId: String): String? = try {
         context.contentResolver.query(
             ContactsContract.CommonDataKinds.Email.CONTENT_URI,
             arrayOf(ContactsContract.CommonDataKinds.Email.ADDRESS),
@@ -100,11 +103,10 @@ object DeviceContactsReader {
             arrayOf(contactId),
             null,
         )?.use { c ->
-            if (c.moveToFirst()) {
-                return c.getString(0)?.trim()?.ifBlank { null }
-            }
+            if (c.moveToFirst()) c.getString(0)?.trim()?.ifBlank { null } else null
         }
-        return null
+    } catch (_: SecurityException) {
+        null
     }
 
     private fun parseAndroidBirthday(raw: String): Triple<Int, Int, Int?>? {

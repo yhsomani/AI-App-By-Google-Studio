@@ -97,21 +97,48 @@ fun PersonFormScreen(
     var errors by remember { mutableStateOf(PersonValidationErrors()) }
     var showDiscardDialog by remember { mutableStateOf(false) }
 
-    val isDirty = remember(name, month, day, birthYearText, phone, email, notes, facts.size, relationship, tone, channel) {
+    val factsSnapshot = facts.toList()
+    val isDirty = remember(
+        name,
+        month,
+        day,
+        birthYearText,
+        leapDayResolution,
+        phone,
+        email,
+        notes,
+        factsSnapshot,
+        relationship,
+        closeness,
+        tone,
+        channel,
+        language,
+        timezone,
+    ) {
         if (existingPerson == null) {
-            name.isNotBlank() || phone.isNotBlank() || notes.isNotBlank() || facts.isNotEmpty()
+            name.isNotBlank() ||
+                phone.isNotBlank() ||
+                email.isNotBlank() ||
+                birthYearText.isNotBlank() ||
+                timezone.isNotBlank() ||
+                notes.isNotBlank() ||
+                factsSnapshot.isNotEmpty()
         } else {
             name != existingPerson.name ||
                 month != existingPerson.birthdayMonth ||
                 day != existingPerson.birthdayDay ||
                 birthYearText != (existingPerson.birthYear?.toString() ?: "") ||
+                leapDayResolution != existingPerson.leapDayResolution ||
                 phone != (existingPerson.phoneNumber ?: "") ||
                 email != (existingPerson.email ?: "") ||
                 notes != existingPerson.notes ||
                 relationship != existingPerson.relationship ||
+                closeness != existingPerson.relationshipCloseness ||
                 tone != existingPerson.preferredTone ||
                 channel != existingPerson.preferredDeliveryChannel ||
-                facts.toList() != existingPerson.importantFacts
+                language != existingPerson.preferredLanguage ||
+                timezone != (existingPerson.timezone ?: "") ||
+                factsSnapshot != existingPerson.importantFacts
         }
     }
 
@@ -150,7 +177,10 @@ fun PersonFormScreen(
             ) {
                 OutlinedTextField(
                     value = name,
-                    onValueChange = { name = it },
+                    onValueChange = {
+                        name = it
+                        if (errors.name != null) errors = errors.copy(name = null)
+                    },
                     label = { Text("Full name *") },
                     isError = errors.name != null,
                     supportingText = errors.name?.let { { Text(it) } },
@@ -222,7 +252,10 @@ fun PersonFormScreen(
                                 LeapDayResolution.entries.forEach { res ->
                                     FilterChip(
                                         selected = leapDayResolution == res,
-                                        onClick = { leapDayResolution = res },
+                                        onClick = {
+                                            leapDayResolution = res
+                                            if (errors.leapDay != null) errors = errors.copy(leapDay = null)
+                                        },
                                         label = { Text(res.displayName) },
                                     )
                                 }
@@ -236,7 +269,12 @@ fun PersonFormScreen(
 
                 OutlinedTextField(
                     value = birthYearText,
-                    onValueChange = { if (it.length <= 4) birthYearText = it.filter { ch -> ch.isDigit() } },
+                    onValueChange = {
+                        if (it.length <= 4) {
+                            birthYearText = it.filter { ch -> ch.isDigit() }
+                            if (errors.birthYear != null) errors = errors.copy(birthYear = null)
+                        }
+                    },
                     label = { Text("Birth year (optional)") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     isError = errors.birthYear != null,
@@ -258,7 +296,10 @@ fun PersonFormScreen(
 
                 OutlinedTextField(
                     value = phone,
-                    onValueChange = { phone = it },
+                    onValueChange = {
+                        phone = it
+                        if (errors.phone != null) errors = errors.copy(phone = null)
+                    },
                     label = { Text("Phone number (for WhatsApp / SMS)") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                     isError = errors.phone != null,
@@ -315,7 +356,10 @@ fun PersonFormScreen(
 
                     OutlinedTextField(
                         value = email,
-                        onValueChange = { email = it },
+                        onValueChange = {
+                            email = it
+                            if (errors.email != null) errors = errors.copy(email = null)
+                        },
                         label = { Text("Email (optional)") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                         isError = errors.email != null,
@@ -338,7 +382,10 @@ fun PersonFormScreen(
                         )
                         OutlinedTextField(
                             value = timezone,
-                            onValueChange = { timezone = it.take(64) },
+                            onValueChange = {
+                                timezone = it.take(64)
+                                if (errors.timezone != null) errors = errors.copy(timezone = null)
+                            },
                             label = { Text("Timezone (optional)") },
                             placeholder = { Text("America/New_York") },
                             isError = errors.timezone != null,

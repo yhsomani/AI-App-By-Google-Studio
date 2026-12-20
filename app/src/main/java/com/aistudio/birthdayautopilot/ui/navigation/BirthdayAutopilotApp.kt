@@ -118,7 +118,7 @@ fun BirthdayAutopilotApp(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val credentialManager = remember { CredentialManager.create(context) }
+    val credentialManager = remember(context) { CredentialManager.create(context) }
 
     var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
     var checkedAutoSignIn by remember { mutableStateOf(currentUser != null) }
@@ -152,13 +152,14 @@ fun BirthdayAutopilotApp(
     val followSystemTheme by preferencesStore.followSystemTheme.collectAsStateWithLifecycle(initialValue = true)
     val useDarkTheme by preferencesStore.useDarkTheme.collectAsStateWithLifecycle(initialValue = false)
 
+    val user = currentUser
     when {
-        currentUser == null && !checkedAutoSignIn -> {
+        user == null && !checkedAutoSignIn -> {
             Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.appColors.background) {
                 Box(contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             }
         }
-        currentUser == null -> {
+        user == null -> {
             AuthScreen(
                 onAuthSuccess = { currentUser = Firebase.auth.currentUser },
             )
@@ -177,7 +178,7 @@ fun BirthdayAutopilotApp(
             )
         }
         else -> {
-            val uid = currentUser!!.uid
+            val uid = user.uid
             key(uid) {
                 val repository = remember(uid) { BirthdayRepository(context.applicationContext) }
                 val aiService = remember(uid) { FirebaseAiService() }

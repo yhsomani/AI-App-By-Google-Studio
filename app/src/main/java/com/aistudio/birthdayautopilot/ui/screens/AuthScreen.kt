@@ -13,12 +13,13 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Login
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.CloudDone
 import androidx.compose.material.icons.outlined.NotificationsActive
-import androidx.compose.material.icons.rounded.Login
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -52,9 +53,43 @@ fun AuthScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val credentialManager = remember { CredentialManager.create(context) }
+    val credentialManager = remember(context) { CredentialManager.create(context) }
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+
+    AuthScreenContent(
+        isLoading = isLoading,
+        errorMessage = errorMessage,
+        onSignInClick = {
+            errorMessage = null
+            isLoading = true
+            onGoogleSignInClicked(
+                context = context,
+                credentialManager = credentialManager,
+                scope = scope,
+                onAuthSuccess = {
+                    isLoading = false
+                    onAuthSuccess()
+                },
+                onAuthError = { msg ->
+                    isLoading = false
+                    errorMessage = msg
+                },
+                onAuthCancelled = {
+                    isLoading = false
+                    errorMessage = "Sign-in was cancelled. If the account picker didn't appear, ensure a Google account is added on the device and try again."
+                },
+            )
+        },
+    )
+}
+
+@Composable
+fun AuthScreenContent(
+    isLoading: Boolean,
+    errorMessage: String?,
+    onSignInClick: () -> Unit,
+) {
     val palette = MaterialTheme.appColors
 
     Surface(
@@ -119,39 +154,24 @@ fun AuthScreen(
                     Surface(
                         color = palette.dangerContainer,
                         shape = MaterialTheme.shapes.medium,
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("auth_error_banner"),
                     ) {
-                        Text(
-                            text = errorMessage!!,
-                            color = palette.onDangerContainer,
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.padding(12.dp),
-                        )
+                        SelectionContainer {
+                            Text(
+                                text = errorMessage,
+                                color = palette.onDangerContainer,
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.padding(12.dp),
+                            )
+                        }
                     }
                 }
 
                 Spacer(Modifier.height(28.dp))
                 Button(
-                    onClick = {
-                        errorMessage = null
-                        isLoading = true
-                        onGoogleSignInClicked(
-                            context = context,
-                            credentialManager = credentialManager,
-                            scope = scope,
-                            onAuthSuccess = {
-                                isLoading = false
-                                onAuthSuccess()
-                            },
-                            onAuthError = { msg ->
-                                isLoading = false
-                                errorMessage = msg
-                            },
-                            onAuthCancelled = {
-                                isLoading = false
-                            },
-                        )
-                    },
+                    onClick = onSignInClick,
                     enabled = !isLoading,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -166,7 +186,7 @@ fun AuthScreen(
                         )
                     } else {
                         Icon(
-                            imageVector = Icons.Rounded.Login,
+                            imageVector = Icons.AutoMirrored.Rounded.Login,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )

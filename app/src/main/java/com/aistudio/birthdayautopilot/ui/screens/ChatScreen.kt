@@ -136,9 +136,15 @@ fun ChatScreenContent(
         people.firstOrNull { it.id == uiState.selectedPersonId }
     }
 
-    LaunchedEffect(uiState.messages.size, uiState.messages.lastOrNull()?.text?.length) {
+    val lastMessageLength = uiState.messages.lastOrNull()?.text?.length ?: 0
+    LaunchedEffect(uiState.messages.size) {
         if (uiState.messages.isNotEmpty()) {
             listState.animateScrollToItem(uiState.messages.lastIndex)
+        }
+    }
+    LaunchedEffect(lastMessageLength) {
+        if (uiState.messages.isNotEmpty() && uiState.isSending) {
+            listState.scrollToItem(uiState.messages.lastIndex)
         }
     }
 

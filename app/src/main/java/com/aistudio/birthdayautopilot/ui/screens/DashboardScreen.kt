@@ -18,9 +18,11 @@ import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Cake
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.PersonAdd
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.Button
@@ -29,11 +31,15 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -42,6 +48,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.aistudio.birthdayautopilot.domain.BirthdayEngine
 import com.aistudio.birthdayautopilot.domain.NextBirthdayResult
+import com.aistudio.birthdayautopilot.domain.PersonSearchFilter
 import com.aistudio.birthdayautopilot.domain.relationshipCardLabel
 import com.aistudio.birthdayautopilot.ui.components.AppCard
 import com.aistudio.birthdayautopilot.ui.components.EmptyStateView
@@ -67,10 +74,25 @@ fun DashboardScreen(
     onOpenMusicStudio: () -> Unit = {},
 ) {
     val palette = MaterialTheme.appColors
-    val todayLabel = remember {
-        LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE, MMMM d"))
+    val todayLabel = remember(state.settings.userTimezone) {
+        BirthdayEngine.todayFor(null, state.settings.userTimezone)
+            .format(DateTimeFormatter.ofPattern("EEEE, MMMM d"))
     }
     val dateFmt = remember { DateTimeFormatter.ofPattern("MMM d") }
+    var searchQuery by remember { mutableStateOf("") }
+    val isSearching = searchQuery.isNotBlank()
+    val upcomingByPersonId = remember(state.upcoming) { state.upcoming.associateBy { it.person.id } }
+    val searchResults = remember(state.people, searchQuery) {
+        if (searchQuery.isBlank()) {
+            emptyList()
+        } else {
+            PersonSearchFilter.filterPeople(
+                people = state.people,
+                rawQuery = searchQuery,
+                includeSecondaryFields = false,
+            )
+        }
+    }
     val statusSummary = when {
         state.actionNeeded.isNotEmpty() -> "${state.actionNeeded.size} need attention soon"
         state.todayCompleted.isNotEmpty() -> "All of today's birthdays sent"
@@ -134,6 +156,113 @@ fun DashboardScreen(
                 }
             }
         }
+
+        if (state.people.isNotEmpty()) {
+            item {
+                Column(Modifier.fillMaxWidth().widthIn(max = 720.dp)) {
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        placeholder = { Text("Search birthdays by name or phone") },
+                        leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+                        trailingIcon = if (searchQuery.isNotEmpty()) {
+                            {
+                                IconButton(
+                                    onClick = { searchQuery = "" },
+                                    modifier = Modifier.testTag("dashboard_search_clear_button"),
+                                ) {
+                                    Icon(Icons.Outlined.Close, contentDescription = "Clear search")
+                                }
+                            }
+                        } else {
+                            null
+                        },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("dashboard_search_input"),
+                    )
+                }
+            }
+        }
+
+        if (isSearching) {
+            item {
+                Column(Modifier.fillMaxWidth().widthIn(max = 720.dp)) {
+                    SectionHeader(title = "Matches (${searchResults.size})")
+                }
+            }
+            if (searchResults.isEmpty()) {
+                item {
+                    Column(Modifier.fillMaxWidth().widthIn(max = 720.dp)) {
+                        AppCard {
+                            EmptyStateView(
+                                icon = Icons.Outlined.Search,
+                                title = "No matching birthdays",
+                                subtitle = "Try a different name or phone number.",
+                                actionLabel = "Clear search",
+                                onAction = { searchQuery = "" },
+                            )
+                        }
+                    }
+                }
+            } else {
+                items(searchResults, key = { "search_${it.id}" }) { person ->
+                    val upcoming = upcomingByPersonId[person.id]
+                    Column(Modifier.fillMaxWidth().widthIn(max = 720.dp)) {
+                        AppCard(
+                            onClick = {
+                                if (upcoming != null) {
+                                    onOpenStudio(upcoming.birthdayId, person.id)
+                                } else {
+                                    onEditPerson(person.id)
+                                }
+                            },
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                PersonAvatar(name = person.name, highlight = upcoming?.daysUntil == 0)
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = person.name,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    val dateText = upcoming?.nextDate?.format(dateFmt)
+                                        ?: if (!person.hasResolvableBirthday) "Feb 29 · needs setup" else "${person.birthdayMonth}/${person.birthdayDay}"
+                                    Text(
+                                        text = "${relationshipCardLabel(person.relationship, person.relationshipCloseness)} · $dateText",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = palette.textSecondary,
+                                    )
+                                    person.phoneNumber?.takeIf { it.isNotBlank() }?.let { phone ->
+                                        Text(
+                                            text = phone,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = if (PersonSearchFilter.matchesPhone(phone, searchQuery)) palette.primary else palette.textSecondary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
+                                StatusPill(
+                                    label = upcoming?.let { BirthdayEngine.formatDaysUntil(it.daysUntil) } ?: "Fix",
+                                    tone = when {
+                                        upcoming == null -> AppTone.WARNING
+                                        upcoming.hasDraft -> AppTone.SUCCESS
+                                        else -> AppTone.INFO
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
 
         if (state.leapRepairNeeded.isNotEmpty()) {
             item {
@@ -295,6 +424,8 @@ fun DashboardScreen(
                     }
                 }
             }
+        }
+
         }
 
         item {
